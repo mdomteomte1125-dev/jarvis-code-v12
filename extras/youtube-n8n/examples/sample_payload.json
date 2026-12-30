@@ -1,0 +1,23 @@
+{
+  "trigger_request": {
+    "topic": "২০,০০০ টাকার নিচে সেরা ক্যামেরা ও গেমিং ফোন",
+    "channelId": "UC_YOUR_CHANNEL_ID"
+  },
+  "approval_request": {
+    "job_id": "job_123",
+    "action": "approve",
+    "comment_id": "cmt_789"
+  },
+  "master_orchestrator_response": {
+    "agent": "master_orchestrator",
+    "workflow_status": "ready_for_approval",
+    "final_title": "২০ হাজার টাকার নিচে সেরা ৩টি ফোন! (ক্যামেরা + গেমিং কিং)",
+    "script_doc_id": "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs",
+    "sheet_logged": true,
+    "pending_approvals": [
+      "publish_video",
+      "post_comment_replies"
+    ],
+    "notification_message": "নতুন ভিডিওর স্ক্রিপ্ট, SEO ও থাম্বনেইল প্ল্যান রেডি!"
+  }
+}

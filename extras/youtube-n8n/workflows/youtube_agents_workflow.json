@@ -1,0 +1,373 @@
+{
+  "name": "YouTube 5-Agent Automation Workflow (Main)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "trigger-manual",
+      "name": "When clicking 'Test workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        200,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "youtube-agents",
+        "responseMode": "responseNode"
+      },
+      "id": "trigger-webhook",
+      "name": "App Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        200,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "model": "claude-sonnet-5-6",
+        "options": {}
+      },
+      "id": "model-anthropic",
+      "name": "Anthropic Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.2,
+      "position": [
+        500,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 5,
+        "sessionIdType": "customKey",
+        "sessionKey": "youtube-agents"
+      },
+      "id": "memory-simple",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze the latest channel videos, performance, and keyword trends. Topic: {{ $json.body?.topic || 'general' }}. Return structured JSON.",
+        "options": {
+          "systemMessage": "You are the YouTube Content Assistant. Your job is to gather and analyze YouTube channel video data, recent uploads, and competitor/keyword context using YouTube API/Search tools. Maintain context using Simple Memory. Output clean, structured JSON only so downstream agents can consume it without extra parsing."
+        }
+      },
+      "id": "agent-content",
+      "name": "YouTube Content Assistant",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        500,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Based on this Content Assistant output:\n{{ $json.output }}\n\nGenerate a video idea, 30s hook, and full script outline.",
+        "options": {
+          "systemMessage": "You are the Video Ideas & Scripting Agent. Using the topic data from the Content Assistant and trend insights from YouTube Analytics/Trends, generate high-retention video ideas, strong 30-second hooks, and a full script structured with intro, main points, and CTA. Save the full script to Google Docs if instructed, and return structured JSON only."
+        }
+      },
+      "id": "agent-scripting",
+      "name": "Video Ideas & Scripting Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        860,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Optimize the following video concept and script:\n{{ $json.output }}",
+        "options": {
+          "systemMessage": "You are the Video Optimizer & Title/Thumbnail Agent. Maximize CTR and discoverability. Based on the video idea and script, produce 5 high-CTR title options, an SEO-rich description with timestamps/keywords, relevant tags, and 3 clear thumbnail concepts (text overlay, visual focus, emotion/color cue) ready for the Thumbnail Generator / Vision Model. Return structured JSON only."
+        }
+      },
+      "id": "agent-optimizer",
+      "name": "Video Optimizer & Title/Thumbnail Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1220,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze recent comments and draft replies for this video context:\n{{ $json.output }}\nReal comments (if none, say so and do not invent any): {{ $('App Webhook Trigger').isExecuted ? $('App Webhook Trigger').first().json.body.comments : 'none' }}",
+        "options": {
+          "systemMessage": "You are the YouTube Comments & Community Agent. Fetch recent video comments, perform sentiment analysis (positive, neutral, negative, question), flag urgent feedback or spam, and auto-draft friendly, on-brand replies matching the channel's tone. Never auto-publish replies directly; always mark them as drafts for approval. Return structured JSON only."
+        }
+      },
+      "id": "agent-community",
+      "name": "YouTube Comments & Community Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1580,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Review all upstream outputs and prepare the final approval payload:\nContent: {{ $('YouTube Content Assistant').item.json.output }}\nScript: {{ $('Video Ideas & Scripting Agent').item.json.output }}\nSEO: {{ $('Video Optimizer & Title/Thumbnail Agent').item.json.output }}\nCommunity: {{ $('YouTube Comments & Community Agent').item.json.output }}",
+        "options": {
+          "systemMessage": "You are the Master YouTube Orchestrator Agent. Review and validate the JSON outputs from Content Assistant, Scripting Agent, Optimizer Agent, and Community Agent. Log key metrics and action items to Google Sheets (Performance Tracker). Prepare the final payload for YouTube Studio API (publish/monitor) and send a concise summary notification with Approve/Reject status to Slack/Discord before any irreversible publishing action. Return structured JSON only."
+        }
+      },
+      "id": "agent-master",
+      "name": "Master YouTube Orchestrator Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1940,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        }
+      },
+      "id": "node-sheets",
+      "name": "Google Sheets (Performance Tracker)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2300,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "=YouTube Workflow Ready for Approval:\n{{ $json.output }}"
+      },
+      "id": "node-slack",
+      "name": "Slack Notification",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2300,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.output }}"
+      },
+      "id": "respond-app",
+      "name": "Respond To App",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2300,
+        680
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "YouTube Content Assistant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking 'Test workflow'": {
+      "main": [
+        [
+          {
+            "node": "YouTube Content Assistant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "App Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "YouTube Content Assistant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "YouTube Content Assistant",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Video Ideas & Scripting Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Video Optimizer & Title/Thumbnail Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "YouTube Comments & Community Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Master YouTube Orchestrator Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "YouTube Content Assistant",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Content Assistant": {
+      "main": [
+        [
+          {
+            "node": "Video Ideas & Scripting Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Ideas & Scripting Agent": {
+      "main": [
+        [
+          {
+            "node": "Video Optimizer & Title/Thumbnail Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Optimizer & Title/Thumbnail Agent": {
+      "main": [
+        [
+          {
+            "node": "YouTube Comments & Community Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Comments & Community Agent": {
+      "main": [
+        [
+          {
+            "node": "Master YouTube Orchestrator Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Master YouTube Orchestrator Agent": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets (Performance Tracker)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack Notification",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond To App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
