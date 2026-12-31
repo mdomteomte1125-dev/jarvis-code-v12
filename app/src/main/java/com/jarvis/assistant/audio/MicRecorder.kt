@@ -41,8 +41,15 @@ class MicRecorder {
         }
         val bufferSize = maxOf(minBuf, CHUNK_BYTES * 4)
 
-        val record = openAndStartRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, bufferSize)
-            ?: openAndStartRecord(MediaRecorder.AudioSource.MIC, bufferSize)
+        // The wake word listener may need a moment to release the mic, so try a few times.
+        var opened: AudioRecord? = null
+        for (attempt in 1..4) {
+            opened = openAndStartRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, bufferSize)
+                ?: openAndStartRecord(MediaRecorder.AudioSource.MIC, bufferSize)
+            if (opened != null) break
+            Thread.sleep(150)
+        }
+        val record = opened
 
         if (record == null) {
             onError("mic failed")
@@ -57,14 +64,17 @@ class MicRecorder {
         val thread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             val buffer = ByteArray(CHUNK_BYTES)
+            var failures = 0
             while (running.get()) {
                 val read = readFullChunk(record, buffer)
                 if (read <= 0) {
                     if (running.get()) {
-                        Thread.sleep(5)
+                        if (++failures == 200) onError("mic unavailable")
+                        Thread.sleep(10)
                     }
                     continue
                 }
+                failures = 0
                 val level = computeRmsLevel(buffer, read)
                 onLevel(level)
 

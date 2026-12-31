@@ -30,6 +30,7 @@ class GeminiLiveClient(
         fun onAudioChunk(pcmBytes: ByteArray)
         fun onInterrupted()
         fun onTurnComplete()
+        fun onOutputText(text: String) {}
         fun onInputTranscription(text: String)
         fun onToolCalls(calls: List<FunctionCallItem>)
         fun onGoAway()
@@ -168,7 +169,11 @@ class GeminiLiveClient(
             if (sc.has("interrupted") && sc.get("interrupted").asBoolean) {
                 listener.onInterrupted()
             }
-            if (sc.has("inputTranscription")) {
+            sc.getAsJsonObject("outputTranscription")?.get("text")?.asString?.let {
+                com.jarvis.assistant.data.Chat.add("Jarvis", it)
+                listener.onOutputText(it)
+            }
+if (sc.has("inputTranscription")) {
                 val txt = sc.getAsJsonObject("inputTranscription").get("text")?.asString.orEmpty()
                 if (txt.isNotBlank()) {
                     listener.onInputTranscription(txt)
@@ -244,6 +249,7 @@ class GeminiLiveClient(
                 add("automaticActivityDetection", vad)
             })
             add("inputAudioTranscription", JsonObject())
+add("outputAudioTranscription", JsonObject())
             if (includeTools) {
                 val toolEntry = JsonObject().apply {
                     add("functionDeclarations", ToolDeclarations.buildFunctionDeclarations())

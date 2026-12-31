@@ -53,14 +53,6 @@ class JarvisController private constructor(context: Context) {
     private val _phoneTaskRunning = MutableStateFlow(false)
     val phoneTaskRunning: StateFlow<Boolean> = _phoneTaskRunning.asStateFlow()
 
-    val heard = MutableStateFlow("")
-    @Volatile private var pendingAsk: String? = null
-
-    fun ask(text: String) {
-        pendingAsk = text
-        if (activeSession == null) toggleManualSession()
-    }
-
     @Volatile
     private var activeSession: LiveVoiceSession? = null
     private var errorClearJob: Job? = null
@@ -121,6 +113,29 @@ class JarvisController private constructor(context: Context) {
         }
     }
 
+    fun ask(text: String) {
+        micExecutor.execute {
+            if (activeSession == null) {
+                if (!hasRecordAudioPermission()) {
+                    showTransientError("mic permission needed")
+                    return@execute
+                }
+                if (prefs.getApiKey().isNullOrBlank()) {
+                    showTransientError("add your api key in settings")
+                    return@execute
+                }
+                wakeWordEngine.stopSync()
+                startLiveSessionInternal()
+            }
+            activeSession?.say(text)
+        }
+    }
+
+    fun onCharacterChanged() {
+        prefs.matchVoiceToCharacter()
+        activeSession?.stop()
+    }
+
     fun cancelActiveTask() {
         toolDispatcher.cancel()
         _phoneTaskRunning.value = false
@@ -172,10 +187,6 @@ class JarvisController private constructor(context: Context) {
             onError = { err -> showTransientError(err) },
             onSessionFinished = { handleSessionFinished() }
         )
-        session.onReady = pendingAsk
-        pendingAsk = null
-        heard.value = ""
-        session.onHeard = { heard.value = (heard.value + it).takeLast(400) }
         activeSession = session
         session.start()
     }
@@ -212,6 +223,13 @@ class JarvisController private constructor(context: Context) {
             appContext,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    init {
+        val overlay = com.jarvis.assistant.ui.overlay.ThemeOverlay(appContext) { _audioLevel.value }
+        scope.launch {
+            _orbState.collect { if (it == OrbState.STANDBY) overlay.hide() else overlay.show() }
+        }
     }
 
     companion object {

@@ -46,6 +46,30 @@ class JarvisPreferences(context: Context) {
     private val _isDarkThemeFlow = MutableStateFlow(isDarkTheme())
     val isDarkThemeFlow: StateFlow<Boolean> = _isDarkThemeFlow.asStateFlow()
 
+    fun getYoutubeKey(): String = securePrefs.getString("youtube_key", "").orEmpty()
+
+    fun setYoutubeKey(key: String) = securePrefs.edit().putString("youtube_key", key).apply()
+
+    fun isMale(): Boolean =
+        appContext.getSharedPreferences("jarvis_memory", Context.MODE_PRIVATE).getString("character", "Female") == "Male"
+
+    /** Keeps the saved voice on the same side as the chosen character. */
+    fun matchVoiceToCharacter() {
+        val female = getVoice() in JarvisConstants.FEMALE_VOICES
+        if (isMale() && female) setVoice("Puck") else if (!isMale() && !female) setVoice("Kore")
+    }
+
+    fun getEleven(name: String): String = securePrefs.getString("eleven_$name", "")?.trim().orEmpty()
+
+    fun setEleven(name: String, value: String) = securePrefs.edit().putString("eleven_$name", value).apply()
+
+    fun extraPrompt(): String {
+        val m = appContext.getSharedPreferences("jarvis_memory", Context.MODE_PRIVATE)
+        return "\nCharacter: " + m.getString("character", "Female") +
+            "\nPersonality: " + m.getString("personality", "Jarvis") +
+            "\nSaved memories:\n" + m.getStringSet("items", emptySet())!!.joinToString("\n")
+    }
+
     fun getApiKey(): String? = securePrefs.getString(KEY_API_KEY, null)?.trim()?.ifBlank { null }
 
     fun setApiKey(rawKey: String) {
@@ -92,16 +116,11 @@ class JarvisPreferences(context: Context) {
         _isDarkThemeFlow.value = isDark
     }
 
+    fun setUserName(name: String) = prefs.edit().putString(KEY_USER_NAME, name.trim()).apply()
+
     fun getUserName(): String = prefs.getString(KEY_USER_NAME, "")?.trim().orEmpty()
 
     fun getLanguage(): String = prefs.getString(KEY_LANGUAGE, "auto")?.trim().orEmpty().ifBlank { "auto" }
-
-    fun getPersona(): String = prefs.getString("persona", "")?.trim().orEmpty().ifBlank { "Jarvis" }
-    fun setPersona(v: String) = prefs.edit().putString("persona", v).apply()
-    fun getMemory(): String = prefs.getString("memory", "").orEmpty()
-    fun setMemory(v: String) = prefs.edit().putString("memory", v).apply()
-    fun isMale(): Boolean = prefs.getBoolean("male", false)
-    fun setMale(v: Boolean) = prefs.edit().putBoolean("male", v).apply()
 
     fun hasShownBatteryPrompt(): Boolean = prefs.getBoolean(KEY_BATTERY_PROMPT_SHOWN, false)
 

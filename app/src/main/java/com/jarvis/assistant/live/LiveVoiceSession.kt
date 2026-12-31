@@ -68,9 +68,18 @@ class LiveVoiceSession(
     private var setupCompleted = false
 
     private var client: GeminiLiveClient? = null
-    var onReady: String? = null
-    var onHeard: (String) -> Unit = {}
     private var silenceWatchJob: Job? = null
+
+    private val eleven: com.jarvis.assistant.audio.ElevenTts? = run {
+        val key = prefs.getEleven("key")
+        val voice = prefs.getEleven(if (prefs.isMale()) "male" else "female")
+        if (prefs.getEleven("on") != "1" || key.isEmpty() || voice.isEmpty()) null
+        else com.jarvis.assistant.audio.ElevenTts(
+            key, voice, prefs.getEleven("model").ifBlank { "eleven_v3" },
+            onPcm = { markActivity(); pcmPlayer.enqueue(it) },
+            onError = { onError(it) }
+        )
+    }
 
     fun start() {
         if (!active.compareAndSet(false, true)) return
@@ -122,6 +131,14 @@ class LiveVoiceSession(
         stopInternal(notify = true)
     }
 
+    @Volatile
+    private var pendingText: String? = null
+
+    /** Sends a typed request now, or as soon as the connection is ready. */
+    fun say(text: String) {
+        if (setupCompleted) client?.sendClientUserText(text) else pendingText = text
+    }
+
     fun requestVoiceReconnect() {
         pendingVoiceReconnect.set(true)
     }
@@ -135,8 +152,9 @@ class LiveVoiceSession(
         val prompt = PromptBuilder.build(
             userName = prefs.getUserName(),
             language = prefs.getLanguage()
-        ) + "\n\nYour name is ${prefs.getPersona()}. You are ${if (prefs.isMale()) "male" else "female"}." +
-            "\nThings the user asked you to remember:\n${prefs.getMemory()}"
+        ).replace("female voice assistant", if (prefs.isMale()) "male voice assistant" else "female voice assistant") +
+            prefs.extraPrompt()
+        prefs.matchVoiceToCharacter()
 
         newClient.connect(
             apiKey = apiKey,
@@ -146,8 +164,8 @@ class LiveVoiceSession(
             listener = object : GeminiLiveClient.Listener {
                 override fun onSetupComplete() {
                     setupCompleted = true
-                    onReady?.let { newClient.sendClientUserText(it) }
-                    onReady = null
+                    pendingText?.let { newClient.sendClientUserText(it) }
+                    pendingText = null
                     reconnectCount = 0
                     markActivity()
                     if (!pcmPlayer.isPlaying() && !toolRunning.get()) {
@@ -158,11 +176,17 @@ class LiveVoiceSession(
                 override fun onAudioChunk(pcmBytes: ByteArray) {
                     if (!active.get()) return
                     markActivity()
-                    pcmPlayer.enqueue(pcmBytes)
+                    // Gemini's own voice is used when ElevenLabs is off or has failed.
+                    if (eleven == null || eleven.failed) pcmPlayer.enqueue(pcmBytes)
+                }
+
+                override fun onOutputText(text: String) {
+                    if (eleven != null && !eleven.failed) eleven.add(text)
                 }
 
                 override fun onInterrupted() {
                     markActivity()
+                    eleven?.interrupt()
                     pcmPlayer.interrupt()
                     if (pendingVoiceReconnect.getAndSet(false)) {
                         reconnectQuietly()
@@ -175,8 +199,10 @@ class LiveVoiceSession(
 
                 override fun onTurnComplete() {
                     markActivity()
+                    eleven?.flush()
                     if (pendingVoiceReconnect.getAndSet(false)) {
                         scope.launch {
+                            while (eleven?.isBusy() == true) kotlinx.coroutines.delay(100)
                             pcmPlayer.awaitDrain(6_000L)
                             if (active.get()) reconnectQuietly()
                         }
@@ -184,8 +210,8 @@ class LiveVoiceSession(
                 }
 
                 override fun onInputTranscription(text: String) {
+com.jarvis.assistant.data.Chat.add("You", text)
                     markActivity()
-                    onHeard(text)
                 }
 
                 override fun onToolCalls(calls: List<GeminiLiveClient.FunctionCallItem>) {
@@ -272,7 +298,7 @@ class LiveVoiceSession(
             while (isActive && active.get()) {
                 delay(500L)
                 val idleMs = SystemClock.elapsedRealtime() - lastActivityMs
-                val busy = pcmPlayer.isPlaying() || toolRunning.get()
+                val busy = pcmPlayer.isPlaying() || toolRunning.get() || eleven?.isBusy() == true
                 if (!busy && idleMs >= SILENCE_TIMEOUT_MS) {
                     stopInternal(notify = true)
                     break
@@ -288,6 +314,7 @@ class LiveVoiceSession(
         runCatching { client?.close(1000, "session_end") }
         client = null
         micRecorder.stop()
+        eleven?.close()
         pcmPlayer.stop()
         audioRouter.release()
         onPhoneTaskRunning(false)

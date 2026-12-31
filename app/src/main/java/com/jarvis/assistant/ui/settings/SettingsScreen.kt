@@ -1,6 +1,8 @@
 package com.jarvis.assistant.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +33,7 @@ import com.jarvis.assistant.ui.theme.JarvisTypography
 import com.jarvis.assistant.ui.theme.LocalJarvisPalette
 
 /**
- * Full-screen left-aligned monochrome settings with exactly 5 rows separated by 1 px hairlines.
+ * Full-screen left-aligned monochrome settings with rows separated by 1 px hairlines.
  */
 @Composable
 fun SettingsScreen(
@@ -69,6 +71,7 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(palette.background)
             .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 12.dp)
     ) {
         SettingsTopBar(title = "settings", backLabel = "done", onBack = onBack)
@@ -131,6 +134,14 @@ fun SettingsScreen(
             value = if (accessibilityOn) "on" else "off",
             onClick = onOpenPhoneControlExplainer
         )
+        HairlineDivider()
+
+        // Row 6 - app update
+        UpdateSection()
+        HairlineDivider()
+        ThemeSection()
+        HairlineDivider()
+        ElevenSection()
         HairlineDivider()
     }
 }

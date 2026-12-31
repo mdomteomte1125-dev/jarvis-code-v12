@@ -9,8 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
-import androidx.compose.runtime.LaunchedEffect
-import com.jarvis.assistant.ui.home.SplashScreen
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -91,10 +89,6 @@ class MainActivity : ComponentActivity() {
             val wakeWordEnabled by controller.prefs.wakeWordEnabledFlow.collectAsState()
             val transientError by controller.transientError.collectAsState()
 
-            val heard by controller.heard.collectAsState()
-            var splash by remember { mutableStateOf(savedInstanceState == null) }
-            LaunchedEffect(Unit) { kotlinx.coroutines.delay(2200); splash = false }
-
             var route by remember { mutableStateOf(Route.HOME) }
 
             BackHandler(enabled = route != Route.HOME) {
@@ -121,11 +115,10 @@ class MainActivity : ComponentActivity() {
                                 audioLevel = audioLevel,
                                 hasApiKey = hasApiKey,
                                 transientError = transientError,
-                                prefs = controller.prefs,
-                                heard = heard,
-                                onAsk = { controller.ask(it) },
                                 onOrbTap = { controller.toggleManualSession() },
-                                onOpenSettings = { route = Route.SETTINGS }
+                                onOpenSettings = { route = Route.SETTINGS },
+                                onAsk = { controller.ask(it) },
+                                onCharacterChanged = { controller.onCharacterChanged() }
                             )
 
                             Route.SETTINGS -> SettingsScreen(
@@ -173,9 +166,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    if (splash) SplashScreen()
-
-                    if (showBatteryPrompt && !splash) {
+                    if (showBatteryPrompt) {
                         BatteryExemptionOverlay(
                             onAllow = {
                                 controller.prefs.markBatteryPromptShown()
