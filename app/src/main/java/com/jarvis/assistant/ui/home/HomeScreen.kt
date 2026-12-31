@@ -21,6 +21,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import com.jarvis.assistant.R
 import com.jarvis.assistant.data.JarvisPreferences
 import com.jarvis.assistant.ui.orb.OrbState
@@ -123,16 +130,20 @@ fun HomeScreen(
 
 @Composable
 private fun TalkOrb() {
-    AndroidView(
-        factory = { c ->
-            VideoView(c).apply {
-                setZOrderOnTop(true)
-                setVideoURI(Uri.parse("android.resource://${c.packageName}/${R.raw.talk_orb}"))
-                setOnPreparedListener { it.isLooping = true; start() }
-            }
-        },
-        modifier = Modifier.fillMaxWidth().aspectRatio(566f / 360f)
-    )
+    val context = LocalContext.current
+    val frames = remember {
+        (0..49).mapNotNull { i ->
+            val name = "orb/%02d.webp".format(i)
+            runCatching { context.assets.open(name).use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
+        }
+    }
+    if (frames.isEmpty()) {
+        AndroidView(factory = { c -> VideoView(c).apply { setZOrderOnTop(true); setVideoURI(Uri.parse("android.resource://${c.packageName}/${R.raw.talk_orb}")); setOnPreparedListener { it.isLooping = true; start() } } }, modifier = Modifier.fillMaxWidth().aspectRatio(566f / 360f))
+        return
+    }
+    var index by remember { mutableIntStateOf(0) }
+    LaunchedEffect(frames.size) { while (isActive) { delay(33L); index = (index + 1) % frames.size } }
+    Image(bitmap = frames[index], contentDescription = "Jarvis Orb", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(566f / 360f))
 }
 
 /** Holographic bust drawn in code, with rotating arcs. */
