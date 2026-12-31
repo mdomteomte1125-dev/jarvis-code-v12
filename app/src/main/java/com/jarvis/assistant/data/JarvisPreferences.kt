@@ -53,7 +53,7 @@ class JarvisPreferences(context: Context) {
     fun extraPrompt(): String {
         val m = appContext.getSharedPreferences("jarvis_memory", Context.MODE_PRIVATE)
         return "\nCharacter: " + m.getString("character", "Female") +
-            "\nPersonality: " + m.getString("personality", "Jarvis") +
+            "\nYour name: " + assistantName() +
             "\nSaved memories:\n" + m.getStringSet("items", emptySet())!!.joinToString("\n")
     }
 
@@ -74,19 +74,41 @@ class JarvisPreferences(context: Context) {
         refreshKeyFlows()
     }
 
+    private val characterStore: SharedPreferences
+        get() = appContext.getSharedPreferences("jarvis_memory", Context.MODE_PRIVATE)
+
+    fun isFemale(): Boolean = characterStore.getString("character", "Female") != "Male"
+
+    /** The name of the selected character. */
+    fun assistantName(): String =
+        characterStore.getString(if (isFemale()) "name_female" else "name_male", "")!!.trim().ifBlank { "Jarvis" }
+
+    /** Phrases that wake the assistant: the character's name, with Jarvis as a fallback. */
+    fun wakePhrases(): List<String> {
+        val name = assistantName().lowercase().filter { it in 'a'..'z' || it == ' ' }.trim()
+        return listOf(name, "jarvis").filter { it.isNotEmpty() }.distinct()
+            .flatMap { listOf("hey $it", "hi $it", "ok $it", it) }
+    }
+
+    /** Each character keeps its own voice, always of the matching gender. */
     fun getVoice(): String {
-        val saved = prefs.getString(KEY_VOICE, JarvisConstants.DEFAULT_VOICE)
-        return if (saved != null && saved in JarvisConstants.ALL_VOICES) {
-            saved
-        } else {
-            JarvisConstants.DEFAULT_VOICE
-        }
+        val female = isFemale()
+        val saved = prefs.getString(if (female) "voice_female" else "voice_male", null)
+        return if (saved != null && saved in JarvisConstants.ALL_VOICES &&
+            (saved in JarvisConstants.FEMALE_VOICES) == female
+        ) saved else if (female) JarvisConstants.DEFAULT_VOICE else "Charon"
     }
 
     fun setVoice(voiceName: String) {
         if (voiceName !in JarvisConstants.ALL_VOICES) return
-        prefs.edit().putString(KEY_VOICE, voiceName).apply()
+        val female = voiceName in JarvisConstants.FEMALE_VOICES
+        prefs.edit().putString(if (female) "voice_female" else "voice_male", voiceName).apply()
+        characterStore.edit().putString("character", if (female) "Female" else "Male").apply()
         _voiceFlow.value = voiceName
+    }
+
+    fun refreshVoice() {
+        _voiceFlow.value = getVoice()
     }
 
     fun isWakeWordEnabled(): Boolean = prefs.getBoolean(KEY_WAKE_WORD, true)

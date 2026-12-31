@@ -1,5 +1,6 @@
 package com.jarvis.assistant.wake
 
+import com.jarvis.assistant.data.JarvisPreferences
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioFormat
@@ -35,7 +36,8 @@ class WakeWordEngine(private val context: Context) {
                 return false
             }
 
-            val grammar = """["hey jarvis","ok jarvis","jarvis","[unk]"]"""
+            val phrases = JarvisPreferences(context).wakePhrases()
+            val grammar = (phrases + "[unk]").joinToString(",", "[", "]") { "\"$it\"" }
             val rec = try {
                 Recognizer(model, SAMPLE_RATE.toFloat(), grammar)
             } catch (_: Throwable) {
@@ -79,7 +81,7 @@ class WakeWordEngine(private val context: Context) {
                     // Ignore partialResult completely; only fire on finalized exact matches.
                     if (rec.acceptWaveForm(buffer, read)) {
                         val text = extractText(rec.result)
-                        if (text in JarvisConstants.WAKE_PHRASES) {
+                        if (text in phrases) {
                             running.set(false)
                             onWakeDetected()
                             break

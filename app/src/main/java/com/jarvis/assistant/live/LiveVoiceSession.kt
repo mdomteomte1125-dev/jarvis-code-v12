@@ -133,6 +133,10 @@ class LiveVoiceSession(
         val prompt = PromptBuilder.build(
             userName = prefs.getUserName(),
             language = prefs.getLanguage()
+        ).replace(
+            "You are Jarvis, a warm, sharp, confident female voice assistant",
+            "You are ${prefs.assistantName()}, a warm, sharp, confident " +
+                (if (prefs.isFemale()) "female" else "male") + " voice assistant"
         ) + prefs.extraPrompt()
 
         newClient.connect(

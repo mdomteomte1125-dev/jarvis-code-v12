@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
@@ -52,6 +53,15 @@ class JarvisController private constructor(context: Context) {
 
     private val _phoneTaskRunning = MutableStateFlow(false)
     val phoneTaskRunning: StateFlow<Boolean> = _phoneTaskRunning.asStateFlow()
+
+    private val hexOverlay = HexOverlay(appContext) { toggleManualSession() }
+
+    init {
+        scope.launch {
+            combine(orbState, audioLevel, phoneTaskRunning) { s, l, task -> Triple(s, l, task) }
+                .collect { (s, l, task) -> hexOverlay.update(s, l, task) }
+        }
+    }
 
     @Volatile
     private var activeSession: LiveVoiceSession? = null
@@ -91,6 +101,12 @@ class JarvisController private constructor(context: Context) {
         micExecutor.execute {
             wakeWordEngine.stopSync()
         }
+    }
+
+    /** Picks up a changed name; does nothing while a conversation is running. */
+    fun restartWakeWord() {
+        stopWakeWordOnly()
+        ensureWakeListeningIfStandby()
     }
 
     fun toggleManualSession() {

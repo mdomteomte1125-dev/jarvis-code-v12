@@ -42,6 +42,7 @@ import com.jarvis.assistant.data.Chat
 import kotlin.math.*
 import com.jarvis.assistant.ui.orb.JarvisOrb
 import com.jarvis.assistant.ui.orb.OrbState
+import com.jarvis.assistant.service.JarvisController
 
 private val Bg = Color(0xFF040C16)
 private val Cyan = Color(0xFF39D5FF)
@@ -99,7 +100,9 @@ fun HomeScreen(
     var panel by remember { mutableStateOf("HOME") }
     val store = LocalContext.current.getSharedPreferences("jarvis_memory", Context.MODE_PRIVATE)
     var character by remember { mutableStateOf(store.getString("character", "Female")!!) }
-    var personality by remember { mutableStateOf(store.getString("personality", "Jarvis")!!) }
+    var femaleName by remember { mutableStateOf(store.getString("name_female", "Jarvis")!!) }
+    var maleName by remember { mutableStateOf(store.getString("name_male", "Jarvis")!!) }
+    val controller = JarvisController.getInstance(LocalContext.current)
     Column(
         Modifier.fillMaxSize().background(Bg).safeDrawingPadding().padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -162,12 +165,25 @@ fun HomeScreen(
                     TextButton(onClick = { panel = "HOME" }) { Text("Character  ✕", color = Color.White) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         listOf("Female", "Male").forEach {
-                            FilterChip(character == it, { character = it; store.edit().putString("character", it).apply() }, { Text(it, color = Color.White) })
+                            FilterChip(character == it, {
+                                character = it
+                                store.edit().putString("character", it).apply()
+                                controller.prefs.refreshVoice()
+                                controller.restartWakeWord()
+                            }, { Text(it, color = Color.White) })
                         }
                     }
-                    OutlinedTextField(personality, { personality = it; store.edit().putString("personality", it).apply() },
-                        label = { Text("Personality") }, modifier = Modifier.fillMaxWidth(),
+                    OutlinedTextField(femaleName, { femaleName = it }, label = { Text("Female name (English)") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+                    OutlinedTextField(maleName, { maleName = it }, label = { Text("Male name (English)") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+                    TextButton(onClick = {
+                        store.edit().putString("name_female", femaleName.trim()).putString("name_male", maleName.trim()).apply()
+                        controller.restartWakeWord()
+                        panel = "HOME"
+                    }) { Text("Save names", color = Cyan) }
                 }
                 panel != "HOME" -> {
                     TextButton(onClick = { panel = "HOME" }) { Text("$panel  ✕", color = Cyan) }

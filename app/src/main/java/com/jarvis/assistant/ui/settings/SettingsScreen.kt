@@ -136,6 +136,9 @@ fun SettingsScreen(
         )
         HairlineDivider()
 
+        OverlayRow()
+        HairlineDivider()
+
         // Row 6 - app update
         UpdateSection()
         HairlineDivider()
